@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}动态{% endblock %}{% block body %}
+<h1>关注动态</h1><p>最近发布的 50 条评分和短评</p>
+{% for e in events %}<article><small>{{ e.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+<p>{{ e.nickname }} {{ '给' if e.stars else '短评' }}《{{ film_link(e) }}》 {% if e.stars %}打了 {{ e.stars }} 星{% else %}　{{ e.body }}{% endif %}</p></article>
+{% else %}<a href="/people">还没有动态，去关注影友 →</a>{% endfor %}{% endblock %}

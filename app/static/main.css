@@ -1,0 +1,38 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f0;color:#20372f;font:16px/1.7 "Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header{background:#133f35}
+nav,main,footer{width:min(1080px,92%);margin:auto}
+nav,.row,.intro{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+nav{padding:18px 0;gap:24px}
+a{color:#11634e;text-decoration:none}
+a:hover{text-decoration:underline}
+nav a{color:#f5faec}
+.brand,h1,h2{font-family:Georgia,"Songti SC",SimSun,serif}
+.brand{font-size:26px;font-weight:bold;letter-spacing:2px}
+.brand span{font:14px sans-serif;color:#c8dcab;margin-left:12px}
+.push{margin-left:auto}
+main{padding:36px 0;min-height:75vh}
+footer{border-top:1px solid #d1d8cd;padding:18px 0;font-size:13px;color:#52645c}
+h1{font-size:38px;margin:10px 0 20px;line-height:1.35}
+h2{margin:24px 0 10px;font-size:23px}
+p{white-space:pre-line;color:#485951}
+small{color:#576c62;font-size:13px;letter-spacing:.5px}
+strong{color:#a64919;font: bold 26px Georgia}
+.intro{justify-content:space-between}
+.grid,.split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.split{grid-template-columns:1.6fr 1fr;align-items:center}
+.stack{display:grid;gap:16px}
+article{margin:14px 0;padding:24px;background:#fffefa;border:1px solid #dbe2d8;border-radius:12px;min-width:0}
+.card{display:flex;flex-direction:column;margin:0}
+.card h2{margin:8px 0 0;font-size:26px}
+.card p{flex:1}
+.tag{display:inline-block;background:#e6efe3;color:#205644;border-radius:5px;padding:2px 10px;font-size:14px}
+input,select,textarea,button{font:inherit;border-radius:6px;padding:7px 12px;border:1px solid #bccbc1;background:white;color:inherit;max-width:100%;min-width:0}
+label input,textarea{display:block;width:100%}
+button,summary{cursor:pointer}
+button{background:#19634e;color:white;border-color:transparent;font-size:15px}
+.quiet{background:#eaf1e8;color:#285b4b}
+button:hover{background:#326d5e;color:white}
+progress{accent-color:#b96926;flex:1;min-width:50px}
+details form{margin-top:12px}
+@media(max-width:760px){.grid,.split{grid-template-columns:1fr}nav{gap:12px;font-size:14px}.brand{width:100%}.intro{margin-bottom:20px}article{padding:16px}h1{font-size:30px}.row{gap:7px}}

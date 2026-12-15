@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="intro"><div><small>FILM INDEX　 /　{{ films|length }} 部作品</small>
+<h1>{{ '本站高分榜' if ranked else '电影片库' }}</h1></div>
+<form class="row" action="/">
+{% if ranked %}<input type="hidden" name="sort" value="top">{% endif %}
+<input name="q" placeholder="搜索片名" aria-label="片名" value="{{ q }}" maxlength="200">
+<select name="tag" aria-label="类型"><option value="">全部类型</option>
+{% for t in tags %}<option value="{{ t.name }}" {{ 'selected' if tag == t.name }}>{{ t.name }} · {{ t.n }}</option>{% endfor %}</select>
+<button>查找</button></form></section>
+{% if q or tag %}<p>筛选结果　<a href="{{ '/?sort=top' if ranked else '/' }}">清除条件 ×</a></p>{% endif %}
+<div class="grid">
+{% for f in films %}
+<article class="card">
+<div class="row"><small>{{ ('第 %02d 名'|format(f.place)) if ranked else f.release_year }}</small>
+<div class="push">{{ score(f) }}</div></div>
+<h2>{{ film_link(f) }}</h2><div>{{ f.directors|join(" / ") }}{% if ranked %}　{{ f.release_year }}{% endif %}</div>
+<p>{{ f.synopsis }}</p>
+<div class="row">{% for t in f.tags %}<a class="tag" href="/?tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}</div>
+</article>
+{% else %}<p>没有符合条件的电影。</p>{% endfor %}</div>
+{% endblock %}

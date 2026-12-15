@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}{{ info.name }}{% endblock %}{% block body %}
+{% set root='/lists/'~info.list_id %}
+<a href="/lists">← 影友片单</a><h1>{{ info.name }}</h1>
+<small>{{ info.nickname }} 创建于 {{ info.created_at.strftime('%Y-%m-%d') }}</small><p>{{ info.description }}</p>
+{% if options %}<form class="row" method="post" action="{{ root }}/add">{{ token() }}
+<select name="movie_id" aria-label="选择电影">{% for f in options %}<option value="{{ f.movie_id }}">{{ f.title }}</option>{% endfor %}</select>
+<input name="note" placeholder="推荐语" maxlength="300"><button>加入片单</button></form>{% endif %}
+{% for item in entries %}<article class="row">{{ film_link(item) }} <span>{{ item.note }}</span>
+{% if info.owner_id==g.uid %}<form class="push" action="{{ root }}/remove" method="post">{{ token() }}
+<button class="quiet" name="movie_id" value="{{ item.movie_id }}">移除</button></form>{% endif %}</article>
+{% else %}<p>还没有电影。</p>{% endfor %}
+{% if info.owner_id==g.uid %}<details><summary>删除片单</summary>{{ act(root~'/delete','确认删除整个片单') }}</details>{% endif %}
+{% endblock %}

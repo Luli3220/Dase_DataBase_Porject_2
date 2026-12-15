@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}电影目录{% endblock %} · 新豆瓣</title>
+<link rel="stylesheet" href="/static/main.css">
+{% macro token() %}<input type="hidden" name="csrf" value="{{ g.csrf }}">{% endmacro %}
+{% macro act(url, label, remove=false) %}
+<form method="post" action="{{ url }}">{{ token() }}{% if remove %}<input type="hidden" name="action" value="delete">{% endif %}<button class="quiet">{{ label }}</button></form>
+{% endmacro %}
+{% macro film_link(row) %}<a href="/movies/{{ row.movie_id }}">{{ row.title }}</a>{% endmacro %}
+{% macro score(film) %}<strong>{{ "%.2f"|format(film.avg_stars) if film.votes else "暂无" }}</strong><small> / 5　{{ film.votes }} 人</small>{% endmacro %}
+<header><nav>
+<a class="brand" href="/">新豆瓣<span>电影</span></a>
+<a href="/">片库</a><a href="/?sort=top">高分榜</a><a href="/lists">片单</a><a href="/people">影友</a>
+{% if g.user %}<a href="/feed">动态</a><a class="push" href="/me">{{ g.user.nickname }} · 我的记录</a>{{ act('/account/logout','退出') }}
+{% else %}<a class="push" href="/account">登录 / 注册</a>{% endif %}
+</nav></header>
+<main>{% block body %}{% endblock %}</main>
+<footer>新豆瓣　·　课程演示　 /　本站星级含演示记录，豆瓣评分独立显示。</footer>
+</html>

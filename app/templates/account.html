@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}账号{% endblock %}{% block body %}
+<h1>加入新豆瓣</h1><section class="grid">
+{% for action,label in [('login','登录'),('register','注册')] %}
+<article><form class="stack" method="post" action="/account/{{ action }}">{{ token() }}
+<h2>{{ label }}</h2>
+<label>用户名<input required name="username" maxlength="32" autocomplete="username" placeholder="3 至 32 位英文、数字，可含下划线"></label>
+{% if action == 'register' %}<label>昵称<input required name="nickname" maxlength="40"></label>{% endif %}
+<label>密码<input required type="password" name="password" minlength="8" maxlength="128" placeholder="至少 8 位" autocomplete="{{ 'new-password' if action=='register' else 'current-password' }}"></label>
+<button>{{ label }}</button></form></article>{% endfor %}</section>
+{% endblock %}

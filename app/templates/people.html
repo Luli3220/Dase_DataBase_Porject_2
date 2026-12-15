@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}影友{% endblock %}{% block body %}
+<h1>影友</h1>
+{% if g.user %}
+{% for key,title in [('following','我的关注'),('fan','我的粉丝')] %}
+<h2>{{ title }}</h2>
+{% for u in people if u[key] %}<span class="tag">{{ u.nickname }} · {{ u.user_id }}</span> {% else %}<small>暂无</small>{% endfor %}
+{% endfor %}{% endif %}
+<h2>全部影友</h2>
+{% for u in people %}<article class="row">{{ u.nickname }} <small>#{{ u.user_id }} {{ '演示账号' if u.is_sample }}</small>
+{% if g.user and g.uid != u.user_id %}<div class="push">{{ act('/people/'~u.user_id~'/follow','取消关注' if u.following else '关注',u.following) }}</div>{% endif %}
+</article>{% endfor %}{% endblock %}

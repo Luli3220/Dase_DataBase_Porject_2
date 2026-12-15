@@ -1,0 +1,13 @@
+# Local runtime, virtualenv & caches
+.local/
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+*.pyc
+
+# Course assignment PDF, LaTeX report & temporary build artifacts (not uploaded)
+report/
+output/
+tmp/
+*.pdf

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}片单{% endblock %}{% block body %}
+<h1>影友片单</h1>
+{% if g.user %}<form class="row" method="post" action="/lists">{{ token() }}
+<input required name="name" placeholder="片单名称" maxlength="80"><input name="description" placeholder="简介" maxlength="500"><button>新建片单</button></form>{% endif %}
+{% for l in lists %}<article><h2><a href="/lists/{{ l.list_id }}">{{ l.name }}</a></h2>
+<small>{{ l.nickname }}　/　{{ l.n }} 部电影　/　{{ l.created_at.strftime('%Y-%m-%d') }}</small>
+<p>{{ l.description }}</p></article>{% else %}<p>还没有公开片单。</p>{% endfor %}
+{% endblock %}

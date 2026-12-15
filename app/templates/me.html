@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}我的记录{% endblock %}{% block body %}
+<h1>{{ g.user.nickname }}的记录</h1>
+<p><small>账号：{{ g.user.username }}　/　注册时间：{{ g.user.created_at.strftime('%Y-%m-%d %H:%M') }}</small></p>
+<h2>我的片单</h2>
+{% for l in lists %}<a class="tag" href="/lists/{{ l.list_id }}">{{ l.name }}</a> {% else %}<a href="/lists">创建第一张片单 →</a>{% endfor %}
+<h2>标记、评分与短评</h2>
+{% for r in records %}<article>{{ film_link(r) }}　{{ states.get(r.status,'') }}　{% if r.stars %}{{ r.stars }} ★{% endif %}
+{% if r.body %}<p>{{ r.body }}</p>{% endif %}</article>{% else %}<p>暂时没有观影记录。</p>{% endfor %}
+{% endblock %}

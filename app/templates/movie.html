@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block title %}{{ film.title }}{% endblock %}
+{% block body %}
+{% set root = '/movies/' ~ film.movie_id %}
+<a href="/">← 返回片库</a>
+<section class="split">
+<div><h1>{{ film.title }}</h1>
+<div>{{ film.release_year }}　 /　{{ film.directors|join('、') }}</div>
+<p>{{ film.synopsis }}</p>
+{% for t in film.tags %}<a class="tag" href="/?tag={{ t|urlencode }}">{{ t }}</a> {% endfor %}</div>
+<article><div>本站　{{ score(film) }}</div>
+{% for n in range(5,0,-1) %}
+<div class="row"><small>{{ n }} 星</small><progress max="{{ film.votes or 1 }}" value="{{ film['star'~n] }}"></progress>{{ film['star'~n] }} 人</div>
+{% endfor %}
+<a href="https://movie.douban.com/subject/{{ film.douban_id }}/">豆瓣 {{ film.douban_score }} / 10</a>　<small>{{ film.douban_votes }} 人</small></article>
+</section>
+{% if g.user %}
+<article class="stack">
+<div class="row"><b>观影状态</b>
+{% for k,v in states.items() %}
+<form method="post" action="{{ root }}/mark">{{ token() }}<button class="{{ 'quiet' if mine.status != k }}" name="status" value="{{ k }}">{{ v }}</button></form>
+{% endfor %}{% if mine.status %}{{ act(root~'/mark','清除',true) }}{% endif %}</div>
+<div class="row"><b>我的评分</b>
+<form method="post" action="{{ root }}/rating" class="row">{{ token() }}
+{% for n in range(1,6) %}<button class="{{ 'quiet' if mine.stars != n }}" name="stars" value="{{ n }}">{{ n }} ★</button>{% endfor %}
+</form>{% if mine.stars %}{{ act(root~'/rating','删除评分',true) }}{% endif %}</div>
+<form method="post" action="{{ root }}/review" class="stack">{{ token() }}
+<textarea name="body" aria-label="我的短评" rows="3" maxlength="500" placeholder="写下观影感受，最多 500 字" required>{{ mine.body or '' }}</textarea>
+<div class="row"><button>{{ '更新短评' if mine.body else '发表短评' }}</button>
+{% if mine.body %}<button class="quiet" name="action" value="delete" formnovalidate>删除短评</button>{% endif %}</div></form>
+<details><summary>加入片单</summary>
+{% for l in lists %}<form class="row" action="/lists/{{ l.list_id }}/add" method="post">{{ token() }}
+<input type="hidden" name="movie_id" value="{{ film.movie_id }}"><input name="note" placeholder="推荐语" maxlength="300"><button>加入《{{ l.name }}》</button></form>
+{% else %}<a href="/lists">没有可加入的片单，去新建 →</a>{% endfor %}</details>
+</article>
+{% else %}<p><a href="/account">登录后即可评分、标记和写短评 →</a></p>{% endif %}
+<h2 id="comments">全部短评 · {{ comments|length }}</h2>
+{% for r in comments %}<article>
+<div class="row"><b>{{ r.nickname }}</b>{% if r.is_sample %}<small>演示</small>{% endif %}
+{% if r.stars %}<span>{{ r.stars }} ★</span>{% endif %}<small>{{ r.created_at.strftime('%Y-%m-%d') }}</small>
+<span class="push">有用 {{ r.likes }}</span>
+{% if g.user and r.user_id != g.uid %}{{ act(root~'/likes/'~r.user_id,'取消点赞' if r.liked else '点赞',r.liked) }}{% endif %}</div>
+<p>{{ r.body }}</p></article>{% else %}<p>还没有短评。</p>{% endfor %}
+{% endblock %}
