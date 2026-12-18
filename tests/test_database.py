@@ -20,6 +20,25 @@ def test_offline_parser():
         parse("<html></html>", {"123": []}, "2026-12-12T00:00:00Z")
 
 
+def test_sample_coverage(db, movies):
+    """逐片核对样本，避免总量正确却有影片缺少互动，或把榜单摘句当作一票。"""
+    films = db.execute(
+        """SELECT douban_id, directors, tags, votes, avg_stars,
+                  (SELECT count(*) FROM reviews r WHERE r.movie_id=c.movie_id)
+           FROM movie_catalog c ORDER BY movie_id"""
+    ).fetchall()
+    assert len(films) == len(movies) == 13
+    for (sid, directors, tags, votes, mean, reviews), source in zip(films, movies):
+        assert sid == source["douban_id"] and directors == source["directors"]
+        assert set(tags) == set(source["tags"]) and 2 <= len(tags) <= 4
+        assert votes == 2 and mean * votes == sum(s["stars"] for s in source["samples"])
+        assert reviews == votes + bool(source["chart_quote"])
+    assert db.execute("SELECT count(*) FROM tags").fetchone() == (15,)
+    assert db.execute(
+        "SELECT count(*) FROM ratings JOIN movie_tags USING(movie_id) JOIN reviews USING(movie_id)"
+    ).fetchone() == (172,)
+
+
 def test_import_repeat_and_rollback(db, movies):
     db.execute("INSERT INTO review_likes VALUES(1,1,2)")
     before = db.execute("SELECT * FROM ratings ORDER BY user_id,movie_id").fetchall()
@@ -190,6 +209,24 @@ def test_triggers_and_user_cascade(db):
     assert created_after == created_before
     assert updated_after >= updated_before
 
+    # 保留一组与待删用户无关的记录，覆盖七张关联表，并共用同一部电影。
+    db.execute("INSERT INTO marks VALUES(1,1,'want')")
+    db.execute("INSERT INTO review_likes VALUES(1,1,2)")
+    db.execute("INSERT INTO follows VALUES(1,2)")
+    kept = db.execute(
+        "INSERT INTO movie_lists(owner_id,name) VALUES(1,'保留片单') RETURNING list_id"
+    ).fetchone()[0]
+    db.execute("INSERT INTO list_items(list_id,movie_id) VALUES(%s,1)", (kept,))
+
+    def snapshot():
+        return {
+            table: db.execute(f"SELECT * FROM {table} ORDER BY 1,2,3").fetchall()
+            for table in ("users", "marks", "ratings", "reviews", "review_likes",
+                          "follows", "movie_lists", "list_items")
+        }
+
+    before = snapshot()
+
     # 创建临时注册用户并写入全套社区记录，验证删用户级联清理无残留
     uid = db.execute(
         "INSERT INTO users(username,nickname,password_hash) VALUES('temp_u','临时',repeat('x',64)) RETURNING user_id"
@@ -217,6 +254,7 @@ def test_triggers_and_user_cascade(db):
         params = (uid, uid) if sql.count("%s") == 2 else (uid,)
         assert db.execute(sql, params).fetchone() == (0,)
     assert db.execute("SELECT count(*) FROM list_items WHERE list_id=%s", (lid,)).fetchone() == (0,)
+    assert snapshot() == before
 
 
 def test_concurrent_rating(db, dsn):

@@ -1,5 +1,5 @@
 -- 只读验收。后两项预期均为零行，修改站内评分后可随时重跑。
-BEGIN READ ONLY;
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT current_database(), current_setting('server_version') AS postgres;
 SELECT cardinality(show_trgm('星际穿越')) AS chinese_trigrams;
 SELECT (SELECT count(*) FROM movies) AS movies, (SELECT count(*) FROM movie_directors) AS director_credits,

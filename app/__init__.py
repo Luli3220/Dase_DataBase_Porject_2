@@ -17,6 +17,12 @@ STATUS = {"want": "想看", "watching": "在看", "watched": "看过"}
 def db():
     if "db" not in g:
         g.db = psycopg.connect(g.dsn, row_factory=dict_row)
+        # 在第一次查询（含会话校验）之前设置。详情页的统计和短评共用一个快照。
+        if request.method in {"GET", "HEAD"}:
+            g.db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+            g.db.read_only = True
+        else:
+            g.db.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
     return g.db
 
 

@@ -2,10 +2,11 @@
 Reads a freshly seeded database. All generated rows/relations are rolled back or temporary.
 The output path defaults to .local/repeat.json, preserving the reported snapshot unless specified.
 """
+import argparse
 import json
 import os
+import random
 import statistics
-import sys
 from pathlib import Path
 
 import psycopg
@@ -16,6 +17,7 @@ def time_query(conn, sql, params=None, warmup=3, runs=15):
     explain_sql = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) " + sql
     times = []
     buffers = []
+    local_buffers = []
     node = None
     rows = None
     for i in range(warmup + runs):
@@ -29,6 +31,7 @@ def time_query(conn, sql, params=None, warmup=3, runs=15):
         buffers.append(
             root.get("Shared Hit Blocks", 0) + root.get("Shared Read Blocks", 0)
         )
+        local_buffers.append(root.get("Local Hit Blocks", 0) + root.get("Local Read Blocks", 0))
     q1, _, q3 = statistics.quantiles(times, n=4)
     return {
         "rows": rows,
@@ -37,15 +40,29 @@ def time_query(conn, sql, params=None, warmup=3, runs=15):
         "q1_ms": round(q1, 4),
         "q3_ms": round(q3, 4),
         "buffers": int(statistics.median(buffers)),
+        "local_buffers": int(statistics.median(local_buffers)),
         "ms": [round(t, 4) for t in times],
     }
 
 
-def measure(conn):
+RATING_SEED = 20261218
+
+
+def measure(conn, *, stats_only=False):
+    result = {"postgres": conn.info.server_version}
+    if not stats_only:
+        measure_catalog(conn, result)
+    result["stats_seed"] = RATING_SEED
+    result["stats_scale"] = measure_stats_scale(conn)
+    if not stats_only:
+        measure_optimization(conn, result)
+    return result
+
+
+def measure_catalog(conn, result):
     def read(sql, params=None):
         return conn.execute(sql, params).fetchall()
 
-    result = {"postgres": conn.info.server_version}
     # 1. 初始 13 部样本的真实票数 vs 笛卡尔积放大行数
     result["initial"] = read(
         """
@@ -103,8 +120,10 @@ def measure(conn):
             result["search"].append(dict(n=n, keyword=keyword, hits=n // 1000, **measurements))
         conn.execute("DROP TABLE pg_temp.baseline, pg_temp.indexed")
 
-    # 3. 实时视图聚合 vs 规模伸缩（1k ~ 100k 评分，1000 部电影）
-    result["stats_scale"] = []
+
+def measure_stats_scale(conn):
+    # 每档重置相同种子，较小样本是较大样本的前缀。星级独立于电影编号。
+    series = []
     conn.execute(
         """CREATE TEMP TABLE s_movies AS
            SELECT i::bigint AS movie_id FROM generate_series(1, 1000) g(i)"""
@@ -117,16 +136,29 @@ def measure(conn):
                    PRIMARY KEY (user_id, movie_id)
                )"""
         )
-        conn.execute(
-            """INSERT INTO pg_temp.s_ratings(user_id, movie_id, stars)
-               SELECT (1 + (i - 1) / 1000)::bigint,
-                      (1 + mod(i - 1, 1000))::bigint,
-                      (1 + mod(i, 5))::smallint
-               FROM generate_series(1, %s) g(i)""",
-            (n_ratings,),
-        )
+        rng = random.Random(RATING_SEED)
+        votes = n_ratings // 1000
+        with conn.cursor() as cur, cur.copy("COPY pg_temp.s_ratings FROM STDIN") as copy:
+            for uid in range(1, votes + 1):
+                for mid in range(1, 1001):
+                    copy.write_row((uid, mid, rng.randint(1, 5)))
         conn.execute("CREATE INDEX ON pg_temp.s_ratings (movie_id, stars)")
         conn.execute("ANALYZE pg_temp.s_movies, pg_temp.s_ratings")
+        distribution = conn.execute(
+            """WITH per_movie AS (
+                   SELECT movie_id, count(*) AS votes, count(DISTINCT stars) AS levels,
+                          avg(stars) AS mean
+                   FROM pg_temp.s_ratings GROUP BY movie_id
+               )
+               SELECT count(*) AS movies, min(votes) AS min_votes, max(votes) AS max_votes,
+                      count(*) FILTER (WHERE levels > 1) AS multi_star_movies,
+                      count(DISTINCT mean) AS distinct_means
+               FROM per_movie"""
+        ).fetchone()
+        assert distribution["movies"] == 1000
+        assert distribution["min_votes"] == distribution["max_votes"] == votes
+        assert distribution["multi_star_movies"] == (1000 if votes > 1 else 0)
+        assert votes == 1 or distribution["distinct_means"] > 5
         single_movie = time_query(
             conn,
             """SELECT avg(stars), count(*),
@@ -147,16 +179,21 @@ def measure(conn):
                    FROM pg_temp.s_movies m LEFT JOIN pg_temp.s_ratings r USING(movie_id)
                    GROUP BY m.movie_id
                )
-               SELECT movie_id, avg_stars, votes,
+               SELECT movie_id, avg_stars, votes, s1, s2, s3, s4, s5,
                       row_number() OVER (ORDER BY avg_stars DESC, votes DESC, movie_id) AS place
                FROM stats WHERE votes > 0 ORDER BY place""",
         )
-        result["stats_scale"].append(
-            dict(ratings=n_ratings, single_movie=single_movie, full_leaderboard=full_board)
+        assert single_movie["rows"] == 1 and full_board["rows"] == 1000
+        series.append(
+            dict(ratings=n_ratings, distribution=distribution,
+                 single_movie=single_movie, full_leaderboard=full_board)
         )
         conn.execute("DROP TABLE pg_temp.s_ratings")
     conn.execute("DROP TABLE pg_temp.s_movies")
+    return series
 
+
+def measure_optimization(conn, result):
     # 4. 查询计划审计优化前后实测（500 用户、2,000 电影、~20,000 评分与短评；全程在事务内最后回滚）
     conn.execute(
         """INSERT INTO users(username, nickname, password_hash, is_sample)
@@ -322,27 +359,31 @@ def measure(conn):
             ),
         },
     }
-    return result
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stats-only", action="store_true", help="只测量临时表上的评分规模实验")
+    parser.add_argument("output", nargs="?", type=Path)
+    args = parser.parse_args()
     with psycopg.connect(os.getenv("DATABASE_URL", ""), row_factory=dict_row) as conn:
-        results = measure(conn)
+        results = measure(conn, stats_only=args.stats_only)
         conn.rollback()
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".local/repeat.json")
+    target = args.output or Path(".local/stats-scale.json" if args.stats_only else ".local/repeat.json")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Saved -> {target}")
-    print("Initial:", len(results["initial"]), "movies,",
-          sum(x["votes"] for x in results["initial"]), "votes,",
-          sum(x["joined_rows"] for x in results["initial"]), "naive joined rows")
-    for case in results["search"]:
+    if "initial" in results:
+        print("Initial:", len(results["initial"]), "movies,",
+              sum(x["votes"] for x in results["initial"]), "votes,",
+              sum(x["joined_rows"] for x in results["initial"]), "naive joined rows")
+    for case in results.get("search", []):
         print(f"Search n={case['n']} kw={case['keyword']}: "
               f"base={case['baseline']['median']}ms idx={case['indexed']['median']}ms ({case['indexed']['scan']})")
     for row in results["stats_scale"]:
         print(f"StatsScale r={row['ratings']}: single={row['single_movie']['median_ms']}ms "
               f"board={row['full_leaderboard']['median_ms']}ms")
-    for k, v in results["optimization"].items():
+    for k, v in results.get("optimization", {}).items():
         if k == "scale":
             continue
         print(f"Opt {k}: {v['before']['median_ms']}ms ({v['before']['buffers']} buf) -> "
